@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESP32-S3 — рукописний ввід</title>
+  <style>
+    :root { color-scheme:dark; --paper:#11191d; --white:#1a252b; --ink:#e8eeed;
+      --muted:#9eafb5; --rule:#34434a; --accent:#85c7ca; --dark:#273b43;
+      --error:#e59687; }
+    * { box-sizing:border-box; }
+    [hidden] { display:none !important; }
+    body { margin:0; background:var(--paper); color:var(--ink);
+      font-family:"Segoe UI", Arial, sans-serif; font-size:16px; }
+    .wrap { max-width:1460px; margin:auto; padding:0 34px; }
+    .top { background:var(--white); border-bottom:1px solid var(--rule); }
+    .top-inner { min-height:70px; display:flex; align-items:center;
+      justify-content:space-between; gap:20px; }
+    .identity { display:flex; align-items:center; gap:16px; }
+    .identity-mark { width:46px; height:46px; display:grid; place-items:center;
+      background:var(--dark); color:var(--ink); font:700 13px/1 Consolas,monospace;
+      letter-spacing:-.04em; }
+    .identity b { display:block; font-size:15px; letter-spacing:.02em; }
+    .identity small { display:block; margin-top:3px; font-size:11px; color:var(--muted);
+      text-transform:uppercase; letter-spacing:.12em; }
+    .right-head { display:flex; align-items:center; gap:24px; }
+    .right-head .context { font-size:12px; color:var(--muted); }
+    .badge { display:flex; align-items:center; gap:9px; font-size:13px; font-weight:600;
+      color:var(--muted); border-left:1px solid var(--rule); padding-left:20px; }
+    .dot { width:8px; height:8px; background:#b78e5f; border-radius:50%; }
+    .badge.connected .dot { background:#78bd9c; }
+    .badge.error .dot { background:var(--error); }
+    main { padding-top:30px; padding-bottom:48px; }
+    .mast { display:grid; grid-template-columns:1fr 300px; gap:32px;
+      align-items:end; margin-bottom:25px; }
+    .overline, .index, .micro { font:700 11px/1.4 Consolas,monospace;
+      text-transform:uppercase; letter-spacing:.08em; }
+    .overline { color:var(--accent); }
+    h1 { font:normal clamp(34px,4vw,52px)/1.08 Georgia,serif;
+      letter-spacing:-.035em; margin:12px 0 11px; }
+    h1 span { color:var(--accent); }
+    .lead { color:#bac8c9; font-size:16px; line-height:1.5; margin:0;
+      max-width:720px; }
+    .mast-side { border-top:2px solid var(--ink); padding-top:12px; }
+    .mast-side dl { margin:0; display:grid; gap:9px; }
+    .mast-side div { display:flex; justify-content:space-between; gap:10px; }
+    .mast-side dt { color:var(--muted); font-size:12px; }
+    .mast-side dd { margin:0; font:600 12px Consolas,monospace; }
+    .device-panel { display:grid; grid-template-columns:minmax(190px,1fr) auto;
+      align-items:center; gap:20px; background:var(--white); border:1px solid var(--rule);
+      padding:17px 21px; margin-bottom:12px; }
+    .device-panel p { margin:5px 0 0; color:var(--muted); font-size:12px;
+      line-height:1.4; }
+    .controls { display:flex; align-items:end; flex-wrap:wrap; gap:8px; }
+    .port-field { display:flex; flex-direction:column; gap:5px; }
+    .port-field label { color:var(--muted); font:700 11px Consolas,monospace; }
+    .port-field input { width:105px; height:39px; border:1px solid #52656c;
+      background:#101c21; color:var(--ink); padding:0 10px;
+      font:600 14px Consolas,monospace; }
+    button { font:600 13px "Segoe UI",Arial,sans-serif; cursor:pointer; height:39px;
+      border:1px solid #5c737b; background:#25353b; color:var(--ink);
+      padding:0 15px; }
+    button:hover:not(:disabled) { background:#314750; }
+    button:disabled { opacity:.45; cursor:default; }
+    button.primary { background:#a8d0ce; color:#14272b; border-color:#a8d0ce; }
+    button.primary:hover:not(:disabled) { background:#c0dfdc; }
+    button.icon { width:39px; padding:0; font:500 21px/1 Consolas,monospace; }
+    button:focus-visible,input:focus-visible { outline:2px solid #a8d0ce;
+      outline-offset:2px; }
+    .status { display:flex; gap:20px; align-items:center; background:#20352f;
+      border-left:3px solid #78bd9c; padding:13px 17px; margin-bottom:17px;
+      min-height:54px; }
+    .status strong { font:700 11px Consolas,monospace; letter-spacing:.08em;
+      color:#9bdec0; min-width:90px; }
+    .status.idle { background:#263238; border-color:#798c91; }
+    .status.idle strong { color:#cad7d8; }
+    .status.error { background:#352522; border-color:var(--error); }
+    .status.error strong { color:var(--error); }
+    .status p { margin:0; font-size:14px; line-height:1.4; }
+    .workspace { display:grid; grid-template-columns:minmax(0,1.4fr) minmax(330px,.85fr);
+      gap:17px; align-items:stretch; }
+    .module { background:var(--white); border:1px solid var(--rule); min-width:0; }
+    .module-head { padding:21px 23px 15px; border-bottom:1px solid var(--rule);
+      display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+    .module-head h2 { margin:0; font-size:20px; letter-spacing:-.02em; }
+    .index { color:var(--accent); white-space:nowrap; }
+    .module-head .small { color:var(--muted); font:12px Consolas,monospace; }
+    .frame { margin:22px 23px 12px; min-height:377px; background:#0a171c;
+      display:grid; place-items:center; position:relative; overflow:hidden; }
+    .frame::before,.frame::after { content:""; position:absolute; width:18px; height:18px;
+      border-color:#709da1; opacity:.7; pointer-events:none; }
+    .frame::before { top:13px; left:13px; border-top:1px solid; border-left:1px solid; }
+    .frame::after { right:13px; bottom:13px; border-right:1px solid; border-bottom:1px solid; }
+    .frame img { display:block; width:100%; height:100%; max-height:495px;
+      object-fit:contain; }
+    .empty { text-align:center; color:#9cb3bb; padding:30px; line-height:1.5; }
+    .empty strong { display:block; color:#e8f2f3; font-size:17px; font-weight:500; }
+    .frame-note { position:absolute; left:16px; bottom:14px; color:#dbedf0;
+      font:700 11px Consolas,monospace; background:#0a171ce8;
+      padding:6px 8px; letter-spacing:.04em; }
+    .meta { padding:0 23px 20px; display:flex; gap:30px; color:var(--muted);
+      font-size:12px; }
+    .meta b { color:var(--ink); font:600 12px Consolas,monospace; }
+    .analysis { display:flex; flex-direction:column; }
+    .analysis-body { padding:24px; flex:1; }
+    .micro { color:var(--muted); }
+    .recognized { color:var(--ink); font-size:clamp(31px,3.5vw,49px);
+      font-weight:650; line-height:1.15; letter-spacing:-.03em;
+      overflow-wrap:anywhere; min-height:150px; padding:21px 0 22px; }
+    .recognized.placeholder { font-size:22px; font-weight:400; letter-spacing:0;
+      color:#9babad; }
+    .data-row { display:flex; justify-content:space-between; gap:18px;
+      border-top:1px solid var(--rule); padding:12px 0; font-size:13px; }
+    .data-row span { color:var(--muted); }
+    .data-row b { font:600 13px Consolas,monospace; text-align:right; }
+    .hint { color:var(--muted); font-size:12px; line-height:1.45;
+      margin:5px 0 16px; }
+    .secondary { border-top:1px solid var(--rule); padding:18px 24px 10px; }
+    .secondary .recognized { font-size:23px; min-height:58px; padding:12px 0 8px; }
+    .secondary .hint { margin:5px 0; }
+    .analysis-actions { padding:17px 24px; border-top:1px solid var(--rule);
+      display:flex; gap:12px; align-items:center; flex-wrap:wrap; }
+    .analysis-actions small { color:var(--muted); font-size:12px; }
+    .below { display:grid; grid-template-columns:1.4fr .85fr; gap:17px;
+      margin-top:17px; }
+    .below .module { padding:20px 23px 18px; }
+    .below h2 { font-size:18px; margin:0; }
+    .flow { display:grid; grid-template-columns:repeat(4,1fr); gap:0;
+      border-top:1px solid var(--rule); margin-top:18px; }
+    .flow div { position:relative; padding:15px 10px 0 0; }
+    .flow div:not(:last-child)::after { content:"→"; position:absolute; right:12px;
+      top:17px; color:#8ca4aa; }
+    .flow em { display:block; font:700 11px Consolas,monospace; color:var(--accent);
+      font-style:normal; margin-bottom:8px; }
+    .flow b { display:block; font-size:14px; font-weight:600; padding-right:14px; }
+    .history { list-style:none; padding:0; margin:12px 0 0; }
+    .history li { display:flex; justify-content:space-between; gap:12px;
+      border-top:1px solid var(--rule); padding:10px 0; font-size:13px; }
+    .history li span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+    .history time { flex:none; color:var(--muted); font:12px Consolas,monospace; }
+    footer { color:var(--muted); font-size:12px; line-height:1.5;
+      border-top:1px solid var(--rule); margin-top:25px; padding-top:14px; }
+    @media(max-width:900px) { .mast { grid-template-columns:1fr; }
+      .mast-side { display:none; } .workspace,.below { grid-template-columns:1fr; }
+      .device-panel { grid-template-columns:1fr; }
+      .recognized { min-height:70px; } }
+    @media(max-width:560px) { .wrap { padding:0 17px; }
+      .top-inner { min-height:64px; } .right-head .context,.identity small { display:none; }
+      .identity { gap:8px; } .identity b { font-size:12px; }
+      .badge { padding-left:10px; font-size:11px; }
+      main { padding-top:22px; } .lead { font-size:14px; }
+      .status { align-items:flex-start; flex-direction:column; gap:5px; }
+      .device-panel { padding:16px; }
+      .controls { display:grid; grid-template-columns:1fr 39px 1fr 1fr; width:100%; }
+      .port-field input { width:100%; }
+      button { padding:0 8px; font-size:12px; }
+      .frame { margin:14px; min-height:270px; }
+      .meta { padding-left:14px; gap:15px; }
+      .module-head,.analysis-body,.secondary,.analysis-actions,.below .module { padding-left:16px;
+        padding-right:16px; } .module-head .small { display:none; }
+      .flow { grid-template-columns:repeat(2,1fr); row-gap:14px; }
+      .flow div:nth-child(2)::after { display:none; } }
+  </style>
+</head>
+<body>
+  <header class="top"><div class="wrap top-inner">
+    <div class="identity"><div class="identity-mark">ESP<br>32</div>
+      <div><b>Лабораторія рукописного вводу</b><small>ESP32-S3 / дослідний прототип</small></div></div>
+    <div class="right-head"><span class="context">Локальний запуск на ноутбуці</span>
+      <div id="connection" class="badge"><i class="dot"></i><span id="connectionText">Підключення…</span></div></div>
+  </div></header>
+  <main class="wrap">
+    <div class="mast"><div><div class="overline">МАН / ДЕМОНСТРАЦІЯ СИСТЕМИ</div>
+      <h1>Рукописний текст<br><span>із сенсорного екрана</span></h1>
+      <p class="lead">Напис на дисплеї ESP32-S3 → кадр через USB → розпізнаний текст на ноутбуці. Натисніть кнопку OCR на платі, щоб передати новий кадр.</p>
+    </div><aside class="mast-side" aria-label="Параметри системи"><dl>
+      <div><dt>ПЛАТФОРМА</dt><dd>ESP32-S3 · TFT</dd></div>
+      <div><dt>З'ЄДНАННЯ</dt><dd id="port">COM3</dd></div>
+      <div><dt>ОБРОБКА</dt><dd>ЛОКАЛЬНО НА ПК</dd></div>
+    </dl></aside></div>
+
+    <section class="device-panel" aria-label="Керування платою">
+      <div><div class="overline">З'ЄДНАННЯ З ПЛАТОЮ</div>
+        <p>Порт відкривається тут. Після натискання OCR на платі закрита вкладка відкриється знову.</p></div>
+      <div class="controls">
+        <div class="port-field"><label for="portInput">COM-ПОРТ</label>
+          <input id="portInput" list="portList" value="COM3" autocomplete="off" spellcheck="false">
+          <datalist id="portList"></datalist></div>
+        <button id="refreshPorts" class="icon" type="button" title="Оновити список портів" aria-label="Оновити список портів">↻</button>
+        <button id="connectButton" class="primary" type="button">Підключити</button>
+        <button id="disconnectButton" type="button" disabled>Від'єднати</button>
+      </div>
+    </section>
+    <section id="status" class="status" aria-live="polite"><strong id="stage">НЕМАЄ ЗВ'ЯЗКУ</strong>
+      <p id="message">Підготовка…</p></section>
+    <div class="workspace">
+      <section class="module"><div class="module-head"><span class="index">01 / КАДР</span>
+        <h2>Зображення з плати</h2><span class="small">RGB565</span></div>
+        <div class="frame"><div id="imageEmpty" class="empty"><strong>Очікування кадру</strong>
+          Напишіть щось на TFT і натисніть OCR на платі.</div>
+          <img id="latestImage" alt="Кадр рукописного вводу з TFT" hidden>
+          <span id="sourceBadge" class="frame-note" hidden></span></div>
+        <div class="meta"><span>РОЗМІР <b id="size">—</b></span>
+          <span>ЧАС <b id="time">—</b></span></div></section>
+
+      <section class="module analysis"><div class="module-head"><span class="index">02 / OCR</span>
+        <h2>Розпізнавання</h2></div>
+        <div class="analysis-body"><div class="micro">TrOCR / ТЕКСТ</div>
+          <div id="trocrText" class="recognized placeholder">Очікуємо зображення…</div>
+          <div class="data-row"><span>Оцінка моделі</span><b id="confidence">—</b></div>
+          <p class="hint">Оцінка моделі не є часткою правильно розпізнаних написів.</p>
+          <div class="data-row"><span id="durationLabel">Передавання та обробка</span><b id="duration">—</b></div>
+        </div>
+        <div id="crnnCard" class="secondary" hidden><div class="micro">CRNN / ПОРІВНЯННЯ</div>
+          <p id="checkpoint" class="hint">На тому самому кадрі</p>
+          <div id="crnnText" class="recognized placeholder">Очікуємо кадр…</div>
+          <div class="data-row"><span>Обробка CRNN</span><b id="crnnDuration">—</b></div>
+        </div>
+        <div class="analysis-actions"><button id="rerunButton" type="button" disabled>Розпізнати останній PNG</button>
+          <small>Повторний запуск на збереженому кадрі, без нового натискання на платі.</small></div>
+      </section>
+    </div>
+
+    <div class="below"><section class="module"><h2>Шлях кадру</h2><div class="flow">
+      <div><em>01</em><b>Напис на TFT</b></div><div><em>02</em><b>Кадр RGB565</b></div>
+      <div><em>03</em><b>USB до ноутбука</b></div><div><em>04</em><b>Текст OCR</b></div>
+      </div><p class="hint">Плата передає зображення. Модель працює на ноутбуці.</p>
+    </section><section class="module"><h2>Останні спроби</h2>
+      <ul id="history" class="history"><li><span>Ще немає нових кадрів</span></li></ul>
+    </section></div>
+    <footer>Ященков Юрій · дослідний прототип для МАН. CER і WER обчислюють окремо за кадрами з еталонними підписами.</footer>
+  </main>
+  <script>
+    const $ = id => document.getElementById(id);
+    const stageLabels = {demo:'ПЕРЕГЛЯД',starting:'ЗАПУСК',loading:'МОДЕЛЬ',connecting:'З’ЄДНАННЯ',
+      waiting:'ГОТОВО',receiving:'ОБРОБКА',ready:'ГОТОВО',error:'ПОМИЛКА',
+      disconnected:'НЕМАЄ ЗВ’ЯЗКУ',disconnecting:'ВІД’ЄДНАННЯ',processing:'ОБРОБКА PNG'};
+    let lastImageVersion = -1;
+    let portInitialized = false;
+    function update(data) {
+      $('connection').className = 'badge ' + (data.connected ? 'connected' :
+        data.stage === 'error' ? 'error' : '');
+      $('connectionText').textContent = data.connected ? data.port + ' · підключено' :
+        data.stage === 'demo' ? 'Режим перегляду' :
+        data.session_active ? data.port + ' · підключення' : 'Плату від’єднано';
+      $('port').textContent = data.port;
+      $('status').className = 'status ' + (data.stage === 'error' ? 'error' :
+        ['demo','disconnected','disconnecting','connecting','loading'].includes(data.stage) ? 'idle' : '');
+      $('stage').textContent = stageLabels[data.stage] || 'СТАН';
+      $('message').textContent = data.message;
+      if (!portInitialized) { $('portInput').value = data.port; portInitialized = true; }
+      $('portInput').disabled = data.session_active || data.stage === 'demo';
+      $('connectButton').disabled = data.session_active || data.stage === 'demo';
+      $('disconnectButton').disabled = !data.session_active || data.stage === 'disconnecting';
+      $('rerunButton').disabled = data.session_active || data.stage === 'processing' || !data.image_version;
+      $('size').textContent = data.size || '—';
+      $('time').textContent = data.time ? new Date(data.time).toLocaleTimeString('uk-UA') : '—';
+      if (data.image_version && data.image_version !== lastImageVersion) {
+        lastImageVersion = data.image_version;
+        $('latestImage').src = '/image/latest?v=' + data.image_version;
+        $('latestImage').hidden = false;
+        $('imageEmpty').hidden = true;
+      }
+      $('sourceBadge').hidden = !data.capture_source;
+      $('sourceBadge').textContent = data.capture_source === 'live' ? 'ЖИВИЙ КАДР' : 'ПОПЕРЕДНІЙ PNG';
+      const ocr = data.trocr;
+      $('trocrText').textContent = ocr ? ocr.error ? 'OCR недоступне: ' + ocr.error :
+        ocr.text || '[Текст не знайдено]' : 'Очікуємо зображення…';
+      $('trocrText').classList.toggle('placeholder', !ocr || !!ocr.error);
+      $('confidence').textContent = ocr && ocr.confidence != null ?
+        Number(ocr.confidence).toFixed(1) + '%' : 'не надано';
+      $('duration').textContent = ocr && ocr.elapsed_ms != null ?
+        ocr.elapsed_ms + ' мс' : '—';
+      $('durationLabel').textContent = ocr && ocr.repeat ? 'Обробка PNG' : 'Передавання та обробка';
+      $('crnnCard').hidden = !data.crnn;
+      if (data.crnn) {
+        $('crnnText').textContent = data.crnn.error ? 'CRNN недоступна: ' + data.crnn.error :
+          data.crnn.text || '[Текст не знайдено]';
+        $('crnnText').classList.toggle('placeholder', !!data.crnn.error);
+        $('crnnDuration').textContent = data.crnn.elapsed_ms != null ?
+          data.crnn.elapsed_ms + ' мс' : '—';
+        $('checkpoint').textContent = data.crnn.checkpoint || 'На тому самому кадрі';
+      }
+      const history = $('history'); history.replaceChildren();
+      if (!data.history.length) {
+        const item = document.createElement('li'); item.textContent = 'Ще немає нових кадрів';
+        history.append(item);
+      }
+      for (const entry of data.history) {
+        const item = document.createElement('li');
+        const label = document.createElement('span');
+        label.textContent = entry.error ? 'Помилка OCR' :
+          (entry.repeat ? 'Повтор: ' : '') + (entry.text || '[Текст не знайдено]');
+        const clock = document.createElement('time');
+        clock.textContent = new Date(entry.time).toLocaleTimeString('uk-UA');
+        item.append(label, clock); history.append(item);
+      }
+    }
+    async function poll() {
+      try {
+        const response = await fetch('/api/state', {cache:'no-store'});
+        if (!response.ok) throw Error('HTTP ' + response.status);
+        update(await response.json());
+      } catch (error) {
+        $('stage').textContent = 'НЕМАЄ ЗВ’ЯЗКУ';
+        $('message').textContent = 'Сервер не відповідає: ' + error.message;
+        $('status').className = 'status error';
+      }
+    }
+    async function refreshPorts() {
+      try {
+        const response = await fetch('/api/ports', {cache:'no-store'});
+        const data = await response.json();
+        const options = $('portList'); options.replaceChildren();
+        for (const port of data.ports) {
+          const option = document.createElement('option');
+          option.value = port.device;
+          option.label = port.description;
+          options.append(option);
+        }
+      } catch (error) { /* The port field remains usable by hand. */ }
+    }
+    async function command(path, body) {
+      try {
+        const response = await fetch(path, {
+          method:'POST',
+          headers:{'Content-Type':'application/json','X-Requested-With':'OCR-Dashboard'},
+          body:JSON.stringify(body)
+        });
+        const data = await response.json();
+        if (!response.ok) throw Error(data.error || data.message || 'Команда не виконана');
+        $('message').textContent = data.message;
+        await poll();
+      } catch (error) {
+        $('status').className = 'status error';
+        $('stage').textContent = 'ПОМИЛКА';
+        $('message').textContent = error.message;
+      }
+    }
+    $('connectButton').addEventListener('click', () => command('/api/connect',
+      {port:$('portInput').value}));
+    $('disconnectButton').addEventListener('click', () => command('/api/disconnect', {}));
+    $('rerunButton').addEventListener('click', () => command('/api/reprocess', {}));
+    $('refreshPorts').addEventListener('click', refreshPorts);
+    const tabId = self.crypto && crypto.randomUUID ? crypto.randomUUID() :
+      'tab_' + Math.random().toString(36).slice(2).padEnd(8, '0');
+    function reportPresence(path, keepalive = false) {
+      fetch(path, {method:'POST', keepalive,
+        headers:{'Content-Type':'application/json','X-Requested-With':'OCR-Dashboard'},
+        body:JSON.stringify({tab:tabId})}).catch(() => {});
+    }
+    reportPresence('/api/presence');
+    setInterval(() => reportPresence('/api/presence'), 2000);
+    window.addEventListener('pageshow', () => reportPresence('/api/presence'));
+    window.addEventListener('pagehide', () => reportPresence('/api/leave', true));
+    poll(); refreshPorts(); setInterval(poll, 600);
+  </script>
+</body>
+</html>

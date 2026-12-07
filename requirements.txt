@@ -1,0 +1,9 @@
+numpy
+Pillow
+pyserial
+torch
+transformers
+huggingface-hub
+datasets
+matplotlib
+easyocr
